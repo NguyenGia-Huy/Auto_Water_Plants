@@ -123,6 +123,15 @@ API:
 - `POST /api/commands` — gui lenh. Can header
   `Authorization: Bearer <CONTROL_TOKEN>` va JSON gom `plantId`, `command`,
   `value`; dashboard tu tao request nay.
+- `GET /api/csv/status` — trang thai ghi file CSV (`enabled`, `intervalSeconds`,
+  `plantId`, `startTime`, `endTime`, `rowCount`, `fileSizeBytes`, `lastSavedAt`,
+  `filePath`).
+- `POST /api/csv/config` — bat/tat tu dong ghi CSV va cau hinh chu ky (giay),
+  chau cay, khung gio (`HH:MM`). Luu ben vung trong SQLite.
+- `POST /api/csv/save-now` — ghi ngay 1 dong telemetry moi nhat vao file CSV.
+- `POST /api/csv/clear` — xoa noi dung file CSV (giu lai dong tieu de).
+- `GET /api/csv/download?source=file|db` — tai file CSV da ghi (`web/data/plant-data.csv`,
+  doi duong dan bang `CSV_PATH` trong `.env`) hoac xuat toan bo lich su tu SQLite DB.
 
 Chay kiem tra MQTT parser/lenh bang `npm test`.
 

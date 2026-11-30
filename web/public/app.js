@@ -3,10 +3,24 @@ const connection = document.querySelector("#connection");
 const connectionLabel = document.querySelector("#connection-label");
 const controlTokenInput = document.querySelector("#control-token");
 const controlMessage = document.querySelector("#control-message");
+const tokenStatusPill = document.querySelector("#token-status");
+const chartTooltip = document.querySelector("#chart-tooltip");
+const csvBadge = document.querySelector("#csv-badge");
+const csvMeta = document.querySelector("#csv-meta");
+const csvMessage = document.querySelector("#csv-message");
+const csvEnabledSelect = document.querySelector("#csv-enabled");
+const csvIntervalInput = document.querySelector("#csv-interval");
+const csvPlantSelect = document.querySelector("#csv-plant-id");
+const csvStartTimeInput = document.querySelector("#csv-start-time");
+const csvEndTimeInput = document.querySelector("#csv-end-time");
+const csvDownloadDbLink = document.querySelector("#csv-download-db");
+const presetChips = Array.from(document.querySelectorAll(".preset-chip"));
 const svgNamespace = "http://www.w3.org/2000/svg";
 let deviceOnline = false;
 let modeChangePending = false;
 let thresholdsChangePending = false;
+let csvFormDirty = false;
+let csvAuthRequired = false;
 let refreshInFlight = false;
 let refreshTimerId = null;
 
@@ -92,18 +106,29 @@ function renderControlHistory(events) {
     return;
   }
   for (const event of events) {
+    const isAuto = event.source === "web-auto";
     const item = document.createElement("li");
-    item.className = "event-item";
+    item.className = isAuto ? "event-item" : "event-item is-manual";
 
     const left = document.createElement("div");
-    const sourceLabel = event.source === "web-auto" ? "Web Tự động (từ DB)" : "Web Thủ công";
-    const strong = document.createElement("strong");
-    strong.textContent = `${sourceLabel} · ${event.command}=${event.payload}`;
+    const titleRow = document.createElement("div");
+    titleRow.className = "event-title-row";
+
+    const badge = document.createElement("span");
+    badge.className = "event-badge";
+    badge.textContent = isAuto ? "Tự động" : "Thủ công";
+
+    const cmd = document.createElement("span");
+    cmd.className = "event-cmd";
+    cmd.textContent = `${event.command}=${event.payload}`;
+
+    titleRow.append(badge, cmd);
+
     const detail = document.createElement("div");
     detail.className = "hint";
     const soilPart = event.soil !== null && event.soil !== undefined ? `Đất ${event.soil}% · ` : "";
     detail.textContent = `${soilPart}${formatReason(event.reason)}`;
-    left.append(strong, detail);
+    left.append(titleRow, detail);
 
     const right = document.createElement("div");
     right.className = "event-meta";
@@ -238,10 +263,21 @@ function svgElement(name, attributes = {}) {
   return element;
 }
 
-function drawChart(rows) {
+function formatShortClock(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function drawChart(rows, latest = null) {
   const chart = document.querySelector("#soil-chart");
   const emptyMessage = document.querySelector("#chart-empty");
   chart.replaceChildren();
+  if (chartTooltip) chartTooltip.hidden = true;
+
   const samples = rows.filter((row) => Number.isFinite(row.soil));
   document.querySelector("#sample-count").textContent = `${samples.length} mẫu gần nhất`;
 
@@ -251,30 +287,193 @@ function drawChart(rows) {
   }
   emptyMessage.hidden = true;
 
+  const leftPad = 46;
+  const rightX = 706;
+  const topY = 24;
+  const bottomY = 214;
+  const plotWidth = rightX - leftPad;
+  const plotHeight = bottomY - topY;
+  const yForValue = (v) => bottomY - (Math.max(0, Math.min(100, v)) / 100) * plotHeight;
+
+  const defs = svgElement("defs");
+  const gradient = svgElement("linearGradient", { id: "soil-area-gradient", x1: "0", y1: "0", x2: "0", y2: "1" });
+  gradient.append(
+    svgElement("stop", { offset: "0%", "stop-color": "#0ea5e9", "stop-opacity": "0.34" }),
+    svgElement("stop", { offset: "55%", "stop-color": "#10b981", "stop-opacity": "0.14" }),
+    svgElement("stop", { offset: "100%", "stop-color": "#10b981", "stop-opacity": "0.01" })
+  );
+  defs.append(gradient);
+  chart.append(defs);
+
   for (const value of [0, 25, 50, 75, 100]) {
-    const y = 210 - value * 1.8;
-    chart.append(svgElement("line", { x1: 48, y1: y, x2: 704, y2: y, class: "grid-line" }));
-    const label = svgElement("text", { x: 8, y: y + 4, class: "axis-label" });
+    const y = yForValue(value);
+    chart.append(svgElement("line", { x1: leftPad, y1: y, x2: rightX, y2: y, class: "grid-line" }));
+    const label = svgElement("text", { x: 4, y: y + 4, class: "axis-label" });
     label.textContent = `${value}%`;
     chart.append(label);
   }
 
-  const points = samples.map((row, index) => {
-    const x = samples.length === 1 ? 376 : 48 + index * (656 / (samples.length - 1));
-    const y = 210 - row.soil * 1.8;
-    return `${x},${y}`;
-  }).join(" ");
-  chart.append(svgElement("polyline", { points, class: "soil-line" }));
+  const refSource = latest ?? samples[samples.length - 1];
+  if (Number.isFinite(refSource?.low_threshold)) {
+    const lowY = yForValue(refSource.low_threshold);
+    chart.append(svgElement("line", { x1: leftPad, y1: lowY, x2: rightX, y2: lowY, class: "threshold-line-low" }));
+    const lowTag = svgElement("text", { x: rightX - 4, y: Math.max(topY + 10, lowY - 5), "text-anchor": "end", class: "threshold-tag threshold-tag-low" });
+    lowTag.textContent = `Bật ${refSource.low_threshold}%`;
+    chart.append(lowTag);
+  }
+  if (Number.isFinite(refSource?.high_threshold)) {
+    const highY = yForValue(refSource.high_threshold);
+    chart.append(svgElement("line", { x1: leftPad, y1: highY, x2: rightX, y2: highY, class: "threshold-line-high" }));
+    const highTag = svgElement("text", { x: rightX - 4, y: Math.max(topY + 10, highY - 5), "text-anchor": "end", class: "threshold-tag threshold-tag-high" });
+    highTag.textContent = `Tắt ${refSource.high_threshold}%`;
+    chart.append(highTag);
+  }
 
-  samples.forEach((row, index) => {
-    const x = samples.length === 1 ? 376 : 48 + index * (656 / (samples.length - 1));
-    const y = 210 - row.soil * 1.8;
-    const point = svgElement("circle", { cx: x, cy: y, r: 3.5, class: "soil-point" });
-    const title = svgElement("title");
-    title.textContent = `${row.soil}% · ${formatTime(row.received_at)}`;
-    point.append(title);
+  const coords = samples.map((row, index) => ({
+    row,
+    x: samples.length === 1 ? leftPad + plotWidth / 2 : leftPad + index * (plotWidth / (samples.length - 1)),
+    y: yForValue(row.soil),
+  }));
+
+  if (coords.length > 1) {
+    const first = coords[0];
+    const last = coords[coords.length - 1];
+    const areaPoints = [
+      `${first.x},${bottomY}`,
+      ...coords.map((p) => `${p.x},${p.y}`),
+      `${last.x},${bottomY}`,
+    ].join(" ");
+    chart.append(svgElement("polygon", { points: areaPoints, class: "soil-area" }));
+  }
+
+  const linePoints = coords.map((p) => `${p.x},${p.y}`).join(" ");
+  chart.append(svgElement("polyline", { points: linePoints, class: "soil-line" }));
+
+  const xLabelIndices = coords.length === 1
+    ? [0]
+    : coords.length === 2
+      ? [0, 1]
+      : [0, Math.floor((coords.length - 1) / 2), coords.length - 1];
+  for (const idx of xLabelIndices) {
+    const p = coords[idx];
+    const anchor = idx === 0 ? "start" : idx === coords.length - 1 ? "end" : "middle";
+    const xLabel = svgElement("text", { x: p.x, y: 242, "text-anchor": anchor, class: "axis-label" });
+    xLabel.textContent = formatShortClock(p.row.received_at);
+    chart.append(xLabel);
+  }
+
+  coords.forEach(({ row, x, y }) => {
+    const point = svgElement("circle", { cx: x, cy: y, r: coords.length > 50 ? 2.6 : 3.6, class: "soil-point" });
+    const showTooltip = () => {
+      if (!chartTooltip) return;
+      const pumpText = row.pump_on === null ? "--" : row.pump_on ? "Đang bật" : "Đang tắt";
+      const rawText = row.soil_raw !== null && row.soil_raw !== undefined ? ` · Raw ${row.soil_raw}` : "";
+      chartTooltip.replaceChildren();
+      const strong = document.createElement("strong");
+      strong.textContent = `Độ ẩm: ${row.soil}%`;
+      const meta1 = document.createElement("div");
+      meta1.textContent = `Bơm: ${pumpText}${rawText}`;
+      const meta2 = document.createElement("div");
+      meta2.textContent = formatTime(row.received_at);
+      chartTooltip.append(strong, meta1, meta2);
+      chartTooltip.style.left = `${(x / 720) * 100}%`;
+      chartTooltip.style.top = `${(y / 260) * 100}%`;
+      chartTooltip.hidden = false;
+    };
+    const hideTooltip = () => {
+      if (chartTooltip) chartTooltip.hidden = true;
+    };
+    point.addEventListener("mouseenter", showTooltip);
+    point.addEventListener("focus", showTooltip);
+    point.addEventListener("mouseleave", hideTooltip);
+    point.addEventListener("blur", hideTooltip);
     chart.append(point);
   });
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${bytes ?? 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function updateCsvDownloadLinks() {
+  if (plantFilter.value) {
+    csvDownloadDbLink.href = `/api/csv/download?source=db&plantId=${encodeURIComponent(plantFilter.value)}`;
+    csvDownloadDbLink.download = `plant-${plantFilter.value}-db.csv`;
+  } else {
+    csvDownloadDbLink.href = "/api/csv/download?source=db";
+    csvDownloadDbLink.download = "plant-data-db.csv";
+  }
+}
+
+function syncPresetChips() {
+  const currentVal = String(csvIntervalInput.value ?? "").trim();
+  for (const chip of presetChips) {
+    chip.classList.toggle("is-active", chip.dataset.csvInterval === currentVal);
+  }
+}
+
+function syncTokenPill() {
+  if (!tokenStatusPill) return;
+  const hasToken = Boolean(sessionStorage.getItem("controlToken"));
+  tokenStatusPill.classList.toggle("is-saved", hasToken);
+  tokenStatusPill.textContent = hasToken ? "Đã lưu token" : "Chưa nhập token";
+}
+
+function renderCsvStatus(csvStatus) {
+  if (!csvStatus) return;
+  csvAuthRequired = Boolean(csvStatus.authRequired);
+
+  const isRecordingNow = csvStatus.enabled && csvStatus.inScheduleWindow;
+  const isWaitingSchedule = csvStatus.enabled && !csvStatus.inScheduleWindow;
+  csvBadge.classList.toggle("is-recording", isRecordingNow);
+  csvBadge.classList.toggle("is-waiting", isWaitingSchedule);
+  if (isRecordingNow) {
+    csvBadge.textContent = csvStatus.intervalSeconds === 0
+      ? "Đang ghi mọi bản tin"
+      : `Đang ghi mỗi ${csvStatus.intervalSeconds}s`;
+  } else if (isWaitingSchedule) {
+    csvBadge.textContent = "Đang bật (chờ khung giờ)";
+  } else {
+    csvBadge.textContent = "Đang tắt ghi tự động";
+  }
+
+  const lastPart = csvStatus.lastSavedAt
+    ? `Lần lưu cuối: ${formatTime(csvStatus.lastSavedAt)}`
+    : "Chưa lưu dòng nào";
+  csvMeta.textContent = `Đã lưu ${csvStatus.rowCount} dòng (${formatBytes(csvStatus.fileSizeBytes)}) · ${lastPart} · File: ${csvStatus.filePath}`;
+
+  if (!csvFormDirty) {
+    const csvInputs = [csvEnabledSelect, csvIntervalInput, csvPlantSelect, csvStartTimeInput, csvEndTimeInput];
+    if (!csvInputs.includes(document.activeElement)) {
+      csvEnabledSelect.value = String(Boolean(csvStatus.enabled));
+      csvIntervalInput.value = String(csvStatus.intervalSeconds ?? 10);
+      csvPlantSelect.value = csvStatus.plantId ?? "";
+      csvStartTimeInput.value = csvStatus.startTime ?? "";
+      csvEndTimeInput.value = csvStatus.endTime ?? "";
+      syncPresetChips();
+    }
+  }
+}
+
+async function postCsvAction(url, body = {}) {
+  const token = sessionStorage.getItem("controlToken") ?? "";
+  if (csvAuthRequired && !token) {
+    throw new Error("Hãy nhập và lưu CONTROL_TOKEN ở mục Điều khiển trước khi thay đổi cài đặt CSV.");
+  }
+  const headers = { "content-type": "application/json" };
+  if (token) headers.authorization = `Bearer ${token}`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error ?? `Lỗi thao tác CSV (${response.status})`);
+  return result;
 }
 
 async function refreshDashboard() {
@@ -288,11 +487,12 @@ async function refreshDashboard() {
     const query = queryString();
     const suffix = query ? `?${query}` : "";
     const statusQuery = plantFilter.value ? `?plantId=${encodeURIComponent(plantFilter.value)}` : "";
-    const [status, latest, history, controlHistory] = await Promise.all([
+    const [status, latest, history, controlHistory, csvStatus] = await Promise.all([
       fetchJson(`/api/status${statusQuery}`),
       fetchJson(`/api/telemetry/latest${suffix}`),
       fetchJson(`/api/telemetry/history?limit=100${query ? `&${query}` : ""}`),
       fetchJson(`/api/control/history?limit=15${query ? `&${query}` : ""}`),
+      fetchJson("/api/csv/status"),
     ]);
     connection.classList.toggle("connected", status.mqttConnected);
     connectionLabel.textContent = status.mqttConnected ? "MQTT đã kết nối" : "Đang chờ MQTT";
@@ -304,8 +504,10 @@ async function refreshDashboard() {
       : `Trạng thái MQTT: ${status.deviceStatus}`;
     document.querySelector("#auto-decision").textContent = formatAutoDecision(status.autoDecision);
     updateLatest(latest);
-    drawChart(history);
+    drawChart(history, latest);
     renderControlHistory(controlHistory);
+    renderCsvStatus(csvStatus);
+    updateCsvDownloadLinks();
     document.querySelector("#last-updated").textContent = `Làm mới lúc ${new Date().toLocaleTimeString("vi-VN")}`;
   } catch (error) {
     connection.classList.remove("connected");
@@ -322,7 +524,75 @@ async function refreshDashboard() {
 plantFilter.addEventListener("change", () => {
   modeChangePending = false;
   thresholdsChangePending = false;
+  updateCsvDownloadLinks();
   refreshDashboard();
+});
+for (const element of [csvEnabledSelect, csvIntervalInput, csvPlantSelect, csvStartTimeInput, csvEndTimeInput]) {
+  element.addEventListener("input", () => {
+    csvFormDirty = true;
+    if (element === csvIntervalInput) syncPresetChips();
+  });
+  element.addEventListener("change", () => {
+    csvFormDirty = true;
+    if (element === csvIntervalInput) syncPresetChips();
+  });
+}
+for (const chip of presetChips) {
+  chip.addEventListener("click", () => {
+    csvIntervalInput.value = chip.dataset.csvInterval ?? "10";
+    csvFormDirty = true;
+    syncPresetChips();
+  });
+}
+document.querySelector("#csv-save-config").addEventListener("click", async () => {
+  csvMessage.textContent = "Đang lưu cấu hình CSV...";
+  csvMessage.classList.remove("is-error");
+  try {
+    const updated = await postCsvAction("/api/csv/config", {
+      enabled: csvEnabledSelect.value === "true",
+      intervalSeconds: Number(csvIntervalInput.value),
+      plantId: csvPlantSelect.value,
+      startTime: csvStartTimeInput.value,
+      endTime: csvEndTimeInput.value,
+    });
+    csvFormDirty = false;
+    renderCsvStatus(updated);
+    csvMessage.textContent = updated.enabled
+      ? `Đã bật tự động lưu CSV (chu kỳ ${updated.intervalSeconds}s${updated.startTime || updated.endTime ? `, khung giờ ${updated.startTime || "00:00"} - ${updated.endTime || "23:59"}` : ""}).`
+      : "Đã tắt tự động lưu CSV. Bạn vẫn có thể bấm Lưu ngay bất cứ lúc nào.";
+  } catch (error) {
+    csvMessage.textContent = error.message;
+    csvMessage.classList.add("is-error");
+  }
+});
+document.querySelector("#csv-save-now").addEventListener("click", async () => {
+  csvMessage.textContent = "Đang lưu dòng dữ liệu mới nhất vào CSV...";
+  csvMessage.classList.remove("is-error");
+  try {
+    const result = await postCsvAction("/api/csv/save-now", {
+      plantId: plantFilter.value || csvPlantSelect.value || "",
+    });
+    renderCsvStatus(result.status);
+    csvMessage.textContent = `Đã lưu thêm 1 dòng vào file CSV (Chậu ${result.record.plant_id}, đất ${result.record.soil ?? "--"}%).`;
+  } catch (error) {
+    csvMessage.textContent = error.message;
+    csvMessage.classList.add("is-error");
+  }
+});
+document.querySelector("#csv-clear").addEventListener("click", async () => {
+  if (!window.confirm("Bạn có chắc muốn xóa toàn bộ các dòng trong file CSV đã ghi không? (Dữ liệu trong SQLite DB vẫn giữ nguyên)")) {
+    return;
+  }
+  csvMessage.textContent = "Đang xóa nội dung file CSV...";
+  csvMessage.classList.remove("is-error");
+  try {
+    const result = await postCsvAction("/api/csv/clear");
+    renderCsvStatus(result.status);
+    csvMessage.textContent = "Đã làm trống file CSV (giữ lại dòng tiêu đề cột).";
+  } catch (error) {
+    csvMessage.textContent = error.message;
+    csvMessage.classList.add("is-error");
+  }
 });
 document.querySelector("#mode-select").addEventListener("change", () => {
   modeChangePending = true;
@@ -344,6 +614,7 @@ document.querySelector("#save-token").addEventListener("click", () => {
   }
   controlTokenInput.value = "";
   controlMessage.classList.remove("is-error");
+  syncTokenPill();
 });
 bindCommandButton("#send-mode", "mode", () => document.querySelector("#mode-select").value);
 bindCommandButton("#pump-on", "pump", () => "on");
@@ -353,4 +624,6 @@ bindCommandButton("#send-threshold", "threshold", () => ({
   low: Number(document.querySelector("#low-threshold").value),
   high: Number(document.querySelector("#high-threshold").value),
 }));
+syncTokenPill();
+syncPresetChips();
 refreshDashboard();

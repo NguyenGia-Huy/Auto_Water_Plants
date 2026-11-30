@@ -3,15 +3,17 @@ import { timingSafeEqual } from "node:crypto";
 import express from "express";
 import mqtt from "mqtt";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifySoilStatus, evaluateAutoPumpFromDb } from "./auto_control.js";
 import { createMqttCommand } from "./commands.js";
+import { createCsvLogger, formatCsvDocument } from "./csv_logger.js";
 import { parseTelemetry } from "./telemetry.js";
 
 const webDirectory = dirname(fileURLToPath(import.meta.url));
 const databasePath = resolve(webDirectory, process.env.DATABASE_PATH ?? "./data/plant-data.sqlite");
+const csvPath = resolve(webDirectory, process.env.CSV_PATH ?? "./data/plant-data.csv");
 const port = Number(process.env.PORT ?? 3000);
 const mqttUrl = process.env.MQTT_URL ?? "mqtt://172.172.12.24:1883";
 const mqttTopic = process.env.MQTT_TOPIC ?? "plant/+/telemetry";
@@ -65,6 +67,15 @@ database.exec(`
   );
   CREATE INDEX IF NOT EXISTS control_events_plant_created
     ON control_events (plant_id, created_at DESC);
+  CREATE TABLE IF NOT EXISTS csv_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    interval_seconds INTEGER NOT NULL DEFAULT 10,
+    plant_id TEXT NOT NULL DEFAULT '',
+    start_time TEXT NOT NULL DEFAULT '',
+    end_time TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
 `);
 
 const telemetryColumns = new Set(
@@ -129,6 +140,45 @@ const insertControlEvent = database.prepare(`
     ?, ?, ?, ?, ?, ?, ?
   )
 `);
+
+const selectCsvSettings = database.prepare(`
+  SELECT enabled, interval_seconds, plant_id, start_time, end_time
+  FROM csv_settings WHERE id = 1
+`);
+
+const upsertCsvSettings = database.prepare(`
+  INSERT INTO csv_settings (id, enabled, interval_seconds, plant_id, start_time, end_time, updated_at)
+  VALUES (1, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  ON CONFLICT(id) DO UPDATE SET
+    enabled = excluded.enabled,
+    interval_seconds = excluded.interval_seconds,
+    plant_id = excluded.plant_id,
+    start_time = excluded.start_time,
+    end_time = excluded.end_time,
+    updated_at = excluded.updated_at
+`);
+
+const selectAllTelemetryForExport = database.prepare(`
+  SELECT * FROM telemetry ORDER BY received_at ASC, id ASC
+`);
+
+const selectPlantTelemetryForExport = database.prepare(`
+  SELECT * FROM telemetry WHERE plant_id = ? ORDER BY received_at ASC, id ASC
+`);
+
+const savedCsvSettingsRow = selectCsvSettings.get();
+const csvLogger = createCsvLogger({
+  filePath: csvPath,
+  initialConfig: savedCsvSettingsRow
+    ? {
+        enabled: Boolean(savedCsvSettingsRow.enabled),
+        intervalSeconds: savedCsvSettingsRow.interval_seconds,
+        plantId: savedCsvSettingsRow.plant_id,
+        startTime: savedCsvSettingsRow.start_time,
+        endTime: savedCsvSettingsRow.end_time,
+      }
+    : undefined,
+});
 
 const mqttClient = mqtt.connect(mqttUrl, {
   username: process.env.MQTT_USERNAME || undefined,
@@ -241,6 +291,10 @@ mqttClient.on("message", (topic, payload) => {
     if (process.env.DEBUG_TELEMETRY === "1") {
       console.info(`[db] saved telemetry for plant ${telemetry.plantId} (soil=${telemetry.soil}%, status=${soilStatus})`);
     }
+    const insertedRow = selectLatestTelemetryByPlant.get(telemetry.plantId);
+    if (insertedRow) {
+      csvLogger.maybeRecordTelemetry(insertedRow);
+    }
     evaluatePlantFromDatabase(telemetry.plantId);
   } catch (error) {
     console.error(`[mqtt] ignored message on ${topic}:`, error.message);
@@ -331,12 +385,56 @@ app.get("/api/control/history", (request, response, next) => {
   }
 });
 
+app.get("/api/csv/status", (_request, response) => {
+  response.json({
+    ...csvLogger.getStatus(),
+    authRequired: Boolean(controlToken),
+  });
+});
+
+app.get("/api/csv/download", (request, response, next) => {
+  try {
+    const source = request.query.source === "db" ? "db" : "file";
+    const plantId = typeof request.query.plantId === "string" && request.query.plantId.trim()
+      ? request.query.plantId.trim()
+      : null;
+
+    if (plantId && !/^[A-Za-z0-9_-]{1,32}$/.test(plantId)) {
+      response.status(400).json({ error: "plantId không hợp lệ" });
+      return;
+    }
+
+    if (source === "db") {
+      const rows = plantId
+        ? selectPlantTelemetryForExport.all(plantId)
+        : selectAllTelemetryForExport.all();
+      const csvContent = formatCsvDocument(rows);
+      const filename = plantId ? `plant-${plantId}-db.csv` : "plant-data-db.csv";
+      response.setHeader("content-type", "text/csv; charset=utf-8");
+      response.setHeader("content-disposition", `attachment; filename="${filename}"`);
+      response.setHeader("cache-control", "no-store");
+      response.send(csvContent);
+      return;
+    }
+
+    csvLogger.ensureFile();
+    const csvContent = readFileSync(csvLogger.filePath, "utf8");
+    response.setHeader("content-type", "text/csv; charset=utf-8");
+    response.setHeader("content-disposition", 'attachment; filename="plant-data.csv"');
+    response.setHeader("cache-control", "no-store");
+    response.send(csvContent);
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use(express.json({ limit: "2kb" }));
 
-app.post("/api/commands", (request, response) => {
+function verifyControlToken(request, response, { allowWhenUnconfigured = false } = {}) {
   if (!controlToken) {
+    if (allowWhenUnconfigured) return true;
     response.status(503).json({ error: "Remote control is disabled; configure CONTROL_TOKEN on the server" });
-    return;
+    return false;
   }
 
   const authorization = request.get("authorization") ?? "";
@@ -345,8 +443,77 @@ app.post("/api/commands", (request, response) => {
   const supplied = Buffer.from(suppliedToken);
   if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
     response.status(401).json({ error: "Invalid control token" });
+    return false;
+  }
+  return true;
+}
+
+app.post("/api/csv/config", (request, response) => {
+  if (!verifyControlToken(request, response, { allowWhenUnconfigured: true })) return;
+
+  try {
+    const nextConfig = csvLogger.updateConfig(request.body);
+    upsertCsvSettings.run(
+      Number(nextConfig.enabled),
+      nextConfig.intervalSeconds,
+      nextConfig.plantId,
+      nextConfig.startTime,
+      nextConfig.endTime
+    );
+    response.json({
+      ...csvLogger.getStatus(),
+      authRequired: Boolean(controlToken),
+    });
+  } catch (error) {
+    response.status(400).json({ error: error.message });
+  }
+});
+
+app.post("/api/csv/save-now", (request, response) => {
+  if (!verifyControlToken(request, response, { allowWhenUnconfigured: true })) return;
+
+  const requestedPlantId = typeof request.body?.plantId === "string" && request.body.plantId.trim()
+    ? request.body.plantId.trim()
+    : null;
+  if (requestedPlantId && !/^[A-Za-z0-9_-]{1,32}$/.test(requestedPlantId)) {
+    response.status(400).json({ error: "plantId không hợp lệ" });
     return;
   }
+
+  const latestRow = requestedPlantId
+    ? selectLatestTelemetryByPlant.get(requestedPlantId)
+    : selectLatestTelemetryAll.get();
+  if (!latestRow) {
+    response.status(404).json({ error: "Chưa có dữ liệu cảm biến trong DB để lưu vào CSV." });
+    return;
+  }
+
+  const record = csvLogger.appendRow(latestRow);
+  response.status(201).json({
+    saved: true,
+    record,
+    status: {
+      ...csvLogger.getStatus(),
+      authRequired: Boolean(controlToken),
+    },
+  });
+});
+
+app.post("/api/csv/clear", (request, response) => {
+  if (!verifyControlToken(request, response, { allowWhenUnconfigured: true })) return;
+
+  csvLogger.clearFile();
+  response.json({
+    cleared: true,
+    status: {
+      ...csvLogger.getStatus(),
+      authRequired: Boolean(controlToken),
+    },
+  });
+});
+
+app.post("/api/commands", (request, response) => {
+  if (!verifyControlToken(request, response, { allowWhenUnconfigured: false })) return;
 
   if (!mqttClient.connected) {
     response.status(503).json({ error: "MQTT broker is not connected" });
@@ -413,6 +580,7 @@ app.use((error, _request, response, _next) => {
 const server = app.listen(port, "0.0.0.0", () => {
   console.info(`[web] dashboard available on http://0.0.0.0:${port}`);
   console.info(`[db] using ${databasePath}`);
+  console.info(`[csv] logging to ${csvPath}`);
 });
 
 server.on("error", (error) => {
