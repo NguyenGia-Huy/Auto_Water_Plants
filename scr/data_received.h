@@ -13,3 +13,6 @@ void cmd_on_message(char *topic, uint8_t *payload, unsigned int len);
 // Ham thuan de test: xu ly lenh theo ten (vd "mode", "pump", "threshold").
 // Tra ve true neu lenh hop le va da ap dung.
 bool cmd_apply(Control &c, const String &name, const String &payload);
+
+// Tra ve true (va xoa co) neu vua nhan lenh MQTT hop le can cap nhat ngay.
+bool cmd_consume_changed();

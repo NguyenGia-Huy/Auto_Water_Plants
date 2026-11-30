@@ -15,12 +15,29 @@
 #define PIN_WATER 6 // cam bien muc nuoc (so): LOW = het nuoc
 
 // --- Gia lap cam bien dat de thu he thong ---
-#define SOIL_SIMULATION 1 // doi thanh 0 de doc cam bien dat that
+#define SOIL_SIMULATION 0 // doi thanh 0 de doc cam bien dat that
 #define SOIL_SIMULATION_MIN_PCT 20.0f
 #define SOIL_SIMULATION_MAX_PCT 70.0f
 #define SOIL_SIMULATION_PERIOD_MS 120000UL // chu ky 20% -> 70% -> 20%
 
-// --- Hieu chuan do am dat (ADC 12-bit). PHAI do lai tren cam bien thuc te ---
+// --- Loc nhieu cam bien dat (Trimmed Mean + EMA) ---
+#define SOIL_SAMPLE_COUNT 15   // so mau ADC/mV moi chu ky (so le >= 5)
+#define SOIL_TRIM_COUNT   3    // bo 3 mau nho nhat + 3 mau lon nhat de triet spike
+#define SOIL_EMA_ALPHA    0.2f // loc thong thap EMA (0 < alpha <= 1)
+
+// --- Hieu chuan do am dat theo Nagahage et al. (2019), MDPI Agriculture 9(7), 141 ---
+// 1 = Da thuc bac 2 theo dien ap V (Volt): soil_pct = a*V^2 + b*V + c
+// 0 = Tuyen tinh 2 diem theo ADC tho (SOIL_ADC_DRY / SOIL_ADC_WET)
+#define SOIL_CALIB_POLY 1
+// He so khoi dau cho cam bien v1.2 nguon 3.3V.
+// Chay `node tools/calibrate_nagahage.mjs <file.csv>` voi mau dat that de cap nhat a, b, c.
+#define SOIL_POLY_A   16.369f
+#define SOIL_POLY_B -131.994f
+#define SOIL_POLY_C  230.150f
+#define SOIL_MV_MIN  300  // mV toi thieu hop le (duoi muc nay = chap GND)
+#define SOIL_MV_MAX 3100  // mV toi da hop le (tren muc nay = dut day / chap 3.3V)
+
+// --- Hieu chuan tuyen tinh 2 diem du phong (khi SOIL_CALIB_POLY = 0) ---
 #define SOIL_ADC_DRY 3200 // gia tri ADC khi de ngoai khong khi (0%)
 #define SOIL_ADC_WET 1400 // gia tri ADC khi ngam nuoc (100%)
 
@@ -33,14 +50,15 @@
 
 // --- Chu ky ---
 #define SENSOR_PERIOD_MS 250UL
-#define TELEMETRY_PERIOD_MS 10000UL
+#define SOIL_CSV_PERIOD_MS 1000UL
+#define TELEMETRY_PERIOD_MS 2000UL
 
 // --- WiFi / MQTT (sua truoc khi nap) ---
-#define WIFI_SSID "huy"
-#define WIFI_PASS "23052005"
-#define MQTT_HOST "172.172.12.24"
+#define WIFI_SSID "VIETTEL_NHA TRO"
+#define WIFI_PASS "hung1996"
+#define MQTT_HOST "192.168.1.117"
 #define MQTT_PORT 1883
-#define MQTT_USER "" // de trong neu broker khong can xac thuc
-#define MQTT_PASS ""
+#define MQTT_USER "plantuser"
+#define MQTT_PASS "123456"
 #define PLANT_ID "1" // doi so chau khi mo rong
 #define TOPIC_PREFIX "plant/" PLANT_ID "/"

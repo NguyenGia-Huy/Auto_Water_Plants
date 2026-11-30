@@ -3,11 +3,21 @@
 #include <ArduinoJson.h>
 
 static Control *g_control_ptr = nullptr;
+static bool     g_cmd_changed = false;
 
-void cmd_begin(Control *ctl) { g_control_ptr = ctl; }
+void cmd_begin(Control *ctl) {
+  g_control_ptr = ctl;
+  g_cmd_changed = false;
+}
 
 void cmd_subscribe(PubSubClient &mqtt) {
   mqtt.subscribe(TOPIC_PREFIX "cmd/#", 1);
+}
+
+bool cmd_consume_changed() {
+  if (!g_cmd_changed) return false;
+  g_cmd_changed = false;
+  return true;
 }
 
 bool cmd_apply(Control &c, const String &name, const String &payload) {
@@ -15,14 +25,14 @@ bool cmd_apply(Control &c, const String &name, const String &payload) {
     if (payload == "auto")        c.mode = MODE_AUTO;
     else if (payload == "manual") c.mode = MODE_MANUAL;
     else return false;
-    c.manual_req = false;          // doi che do luon tat bom thu cong
+    c.pump_req = false;            // doi che do luon tat bom an toan, cho web quyet dinh lai
     return true;
   }
   if (name == "pump") {
-    if (payload == "reset") { c.locked = false; return true; }
-    if (c.mode != MODE_MANUAL) return false;   // chi nhan o che do manual
-    if (payload == "on")       c.manual_req = true;
-    else if (payload == "off") c.manual_req = false;
+    if (payload == "reset") { c.locked = false; c.pump_req = false; return true; }
+    // Chap nhan tin hieu dieu khien bom tu web o ca che do auto (tu DB) va manual
+    if (payload == "on")       c.pump_req = true;
+    else if (payload == "off") c.pump_req = false;
     else return false;
     return true;
   }
@@ -47,5 +57,6 @@ void cmd_on_message(char *topic, uint8_t *payload, unsigned int len) {
   for (unsigned int i = 0; i < len; i++) body += (char)payload[i];
   body.trim();
   bool ok = cmd_apply(*g_control_ptr, name, body);
+  if (ok) g_cmd_changed = true;
   Serial.printf("[cmd] %s=%s -> %s\n", name.c_str(), body.c_str(), ok ? "ok" : "rejected");
 }

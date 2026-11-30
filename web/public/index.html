@@ -27,23 +27,76 @@
           <div class="card-heading"><span>Độ ẩm đất</span><span class="card-icon">◉</span></div>
           <p class="reading"><span id="soil-value">--</span><small>%</small></p>
           <div class="meter"><div id="soil-meter"></div></div>
+          <p class="hint" id="soil-status">Trạng thái đất (DB): --</p>
           <p class="hint" id="soil-time">Chưa có dữ liệu</p>
         </article>
         <article class="card">
           <div class="card-heading"><span>Máy bơm</span><span class="card-icon">↗</span></div>
           <p class="state" id="pump-state">--</p>
           <p class="hint" id="pump-mode">Chế độ: --</p>
+          <p class="hint" id="auto-decision">Web kiểm tra DB: chưa có quyết định</p>
         </article>
         <article class="card">
-          <div class="card-heading"><span>Cảm biến nước</span><span class="card-icon">≈</span></div>
-          <p class="state" id="water-state">--</p>
+          <div class="card-heading"><span>Kết nối ESP32</span><span class="card-icon">⌁</span></div>
+          <p class="state" id="device-state">--</p>
+          <p class="hint" id="device-time">Đang chờ trạng thái thiết bị</p>
+        </article>
+        <article class="card">
+          <div class="card-heading"><span>Trạng thái linh kiện</span><span class="card-icon">✓</span></div>
+          <ul class="component-list">
+            <li>Soil ADC <strong id="soil-health">--</strong></li>
+            <li>Driver bơm GPIO <strong id="pump-driver-state">--</strong></li>
+            <li>OLED <strong id="oled-state">--</strong></li>
+            <li>DHT22 <strong id="dht-state">Chưa tích hợp</strong></li>
+            <li>Cảm biến nước <strong id="water-state">Chưa tích hợp</strong></li>
+          </ul>
           <p class="hint" id="alerts">Cảnh báo: --</p>
         </article>
-        <article class="card">
-          <div class="card-heading"><span>Nhiệt độ / độ ẩm không khí</span><span class="card-icon">⌁</span></div>
-          <p class="reading compact"><span id="climate-value">--</span></p>
-          <p class="hint">Hiển thị khi thiết bị gửi dữ liệu</p>
-        </article>
+      </section>
+
+      <section class="card control-card" aria-label="Điều khiển máy bơm">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">ĐIỀU KHIỂN</p>
+            <h2>Gửi lệnh tới ESP32</h2>
+          </div>
+          <label class="plant-picker">Chậu cây
+            <select id="plant-filter" aria-label="Chọn chậu cây">
+              <option value="1">Chậu 1</option>
+              <option value="">Tất cả (chỉ xem)</option>
+            </select>
+          </label>
+        </div>
+        <div class="token-row">
+          <label>Token điều khiển
+            <input id="control-token" type="password" autocomplete="off" placeholder="Nhập CONTROL_TOKEN từ .env">
+          </label>
+          <button id="save-token" type="button" class="button secondary">Lưu trong phiên</button>
+        </div>
+        <div class="control-grid">
+          <label>Chế độ
+            <select id="mode-select">
+              <option value="auto">Tự động</option>
+              <option value="manual">Thủ công</option>
+            </select>
+          </label>
+          <button id="send-mode" type="button" class="button">Đổi chế độ</button>
+          <div class="pump-controls">
+            <button id="pump-on" type="button" class="button">Bật bơm</button>
+            <button id="pump-off" type="button" class="button secondary">Tắt bơm</button>
+            <button id="pump-reset" type="button" class="button secondary">Mở khóa bơm</button>
+          </div>
+        </div>
+        <div class="threshold-row">
+          <label>Ngưỡng bật bơm (%)
+            <input id="low-threshold" type="number" min="0" max="100" step="0.1">
+          </label>
+          <label>Ngưỡng tắt bơm (%)
+            <input id="high-threshold" type="number" min="0" max="100" step="0.1">
+          </label>
+          <button id="send-threshold" type="button" class="button secondary">Cập nhật ngưỡng</button>
+        </div>
+        <p class="control-message" id="control-message" role="status">Ở chế độ Tự động, Web tự kiểm tra trạng thái đất trong SQLite DB và gửi lệnh MQTT bật/tắt bơm về ESP32-S3. Chuyển sang Thủ công nếu muốn bấm tay.</p>
       </section>
 
       <section class="card history-card">
@@ -52,12 +105,6 @@
             <p class="eyebrow">LỊCH SỬ</p>
             <h2>Độ ẩm đất</h2>
           </div>
-          <label class="plant-picker">Chậu cây
-            <select id="plant-filter" aria-label="Lọc theo chậu cây">
-              <option value="">Tất cả</option>
-              <option value="1">Chậu 1</option>
-            </select>
-          </label>
         </div>
         <div class="chart-wrap">
           <svg id="soil-chart" viewBox="0 0 720 240" role="img" aria-label="Biểu đồ lịch sử độ ẩm đất"></svg>
@@ -68,7 +115,19 @@
           <span id="last-updated">Chưa cập nhật</span>
         </div>
       </section>
-      <p class="footnote">Dữ liệu được lưu trong SQLite trên máy chạy ứng dụng web.</p>
+
+      <section class="card history-card" aria-label="Nhật ký lệnh điều khiển">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">QUY TRÌNH ĐIỀU KHIỂN</p>
+            <h2>Lệnh bơm từ Web → ESP32</h2>
+          </div>
+        </div>
+        <ul class="event-list" id="control-history">
+          <li class="event-empty">Chưa có lệnh điều khiển nào được gửi từ Web.</li>
+        </ul>
+      </section>
+      <p class="footnote">Luồng: Moisture Sensor v1.2 → ESP32-S3 → MQTT → SQLite DB → Web kiểm tra DB → MQTT lệnh bơm → ESP32-S3.</p>
     </main>
   </body>
 </html>
