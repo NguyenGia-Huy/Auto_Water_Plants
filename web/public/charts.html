@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Biểu đồ &amp; CSV · Auto Water Plants</title>
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body data-page="charts">
+    <header class="navbar">
+      <div class="navbar-inner">
+        <a class="brand brand-link" href="/">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+              <path d="M12 22V12"/>
+              <path d="M12 16c1.8 0 3.2-1.2 3.5-3"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="brand-title-row">
+              <h1>Auto Water Plants</h1>
+              <span class="chip chip-subtle">ESP32-S3 · L298N</span>
+            </div>
+            <p class="subtitle">Biểu đồ lịch sử độ ẩm &amp; lưu trữ dữ liệu CSV</p>
+          </div>
+        </a>
+
+        <div class="navbar-actions">
+          <label class="plant-picker" for="plant-filter">
+            <span class="plant-picker-label">Chậu cây</span>
+            <select id="plant-filter" aria-label="Chọn chậu cây">
+              <option value="1">Chậu 1</option>
+              <option value="">Tất cả (chỉ xem)</option>
+            </select>
+          </label>
+          <div class="connection" id="connection" role="status" aria-live="polite">
+            <span class="connection-dot" aria-hidden="true"></span>
+            <span id="connection-label">Đang kết nối...</span>
+          </div>
+          <div class="user-menu">
+            <span class="user-chip" id="auth-user" title="Tài khoản đang đăng nhập">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              <span id="auth-username">...</span>
+            </span>
+            <button id="theme-toggle" type="button" class="button secondary theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">Sáng</button>
+            <button id="logout-button" type="button" class="button secondary logout-button">Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="subnav" aria-label="Điều hướng trang con">
+        <div class="subnav-inner">
+          <a class="subnav-link" href="/">Tổng quan &amp; Điều khiển</a>
+          <a class="subnav-link is-active" href="/charts" aria-current="page">Biểu đồ &amp; CSV</a>
+          <a class="subnav-link" href="/diagnostics">Linh kiện &amp; Thông số</a>
+          <a class="subnav-link" href="/database">Dữ liệu &amp; Cảnh báo</a>
+          <a class="subnav-link" href="/settings">Cài đặt</a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="page">
+      <section class="summary summary-4" aria-label="Thống kê lịch sử độ ẩm">
+        <article class="card kpi-card kpi-soil">
+          <div class="card-heading">
+            <span>Độ ẩm mới nhất</span>
+          </div>
+          <p class="reading"><span id="soil-value">--</span><small>%</small></p>
+          <p class="hint" id="soil-time">Chưa có dữ liệu</p>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="card-heading">
+            <span>Thấp nhất (100 mẫu)</span>
+          </div>
+          <p class="state" id="stat-soil-min">--</p>
+          <p class="hint">Giá trị thấp nhất trong cửa sổ biểu đồ</p>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="card-heading">
+            <span>Trung bình (100 mẫu)</span>
+          </div>
+          <p class="state" id="stat-soil-avg">--</p>
+          <p class="hint">Độ ẩm trung bình các mẫu gần nhất</p>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="card-heading">
+            <span>Cao nhất (100 mẫu)</span>
+          </div>
+          <p class="state" id="stat-soil-max">--</p>
+          <p class="hint" id="last-updated">Chưa cập nhật</p>
+        </article>
+      </section>
+
+      <div class="workspace">
+        <div class="workspace-main">
+          <section class="card panel chart-panel" aria-label="Biểu đồ lịch sử độ ẩm đất">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">BIỂU ĐỒ THEO THỜI GIAN</p>
+                <h2>Lịch sử độ ẩm đất</h2>
+              </div>
+              <div class="chart-legend" aria-hidden="true">
+                <span class="legend-item"><i class="swatch swatch-soil"></i>Độ ẩm (%)</span>
+                <span class="legend-item"><i class="swatch swatch-low"></i>Ngưỡng bật</span>
+                <span class="legend-item"><i class="swatch swatch-high"></i>Ngưỡng tắt</span>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <svg id="soil-chart" viewBox="0 0 720 260" role="img" aria-label="Biểu đồ lịch sử độ ẩm đất"></svg>
+              <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+              <p class="empty-chart" id="chart-empty">Chưa nhận được dữ liệu telemetry.</p>
+            </div>
+            <div class="chart-footer">
+              <span id="sample-count">0 mẫu gần nhất</span>
+              <span class="chart-tip">Di chuột vào điểm đo để xem chi tiết</span>
+            </div>
+          </section>
+        </div>
+
+        <aside class="workspace-side">
+          <section class="card panel csv-card" aria-label="Lưu dữ liệu CSV">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">LƯU TRỮ &amp; XUẤT DỮ LIỆU</p>
+                <h2>Ghi &amp; tải file CSV</h2>
+              </div>
+              <span class="csv-badge" id="csv-badge">Đang tải...</span>
+            </div>
+
+            <div class="control-block">
+              <div class="csv-grid">
+                <label for="csv-enabled">Tự động lưu file CSV
+                  <select id="csv-enabled">
+                    <option value="false">Tắt (chỉ lưu thủ công)</option>
+                    <option value="true">Bật tự động lưu</option>
+                  </select>
+                </label>
+                <label for="csv-plant-id">Chậu áp dụng
+                  <select id="csv-plant-id">
+                    <option value="">Tất cả chậu</option>
+                    <option value="1">Chậu 1</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="csv-interval-group">
+                <label for="csv-interval">Chu kỳ lưu (giây, 0 = lưu mọi bản tin)
+                  <input id="csv-interval" type="number" min="0" max="86400" step="1" value="10">
+                </label>
+                <div class="preset-chips" aria-label="Chọn nhanh chu kỳ lưu">
+                  <button type="button" class="preset-chip" data-csv-interval="0">Mọi bản tin</button>
+                  <button type="button" class="preset-chip" data-csv-interval="5">5s</button>
+                  <button type="button" class="preset-chip" data-csv-interval="10">10s</button>
+                  <button type="button" class="preset-chip" data-csv-interval="30">30s</button>
+                  <button type="button" class="preset-chip" data-csv-interval="60">1 phút</button>
+                  <button type="button" class="preset-chip" data-csv-interval="300">5 phút</button>
+                </div>
+              </div>
+
+              <div class="csv-schedule-row">
+                <label for="csv-start-time">Từ giờ (tùy chọn)
+                  <input id="csv-start-time" type="time">
+                </label>
+                <label for="csv-end-time">Đến giờ (tùy chọn)
+                  <input id="csv-end-time" type="time">
+                </label>
+              </div>
+
+              <button id="csv-save-config" type="button" class="button full-width">Lưu cấu hình ghi CSV</button>
+            </div>
+
+            <div class="csv-actions">
+              <button id="csv-save-now" type="button" class="button secondary">Lưu ngay 1 dòng</button>
+              <a id="csv-download-file" class="button" href="/api/csv/download?source=file" download="plant-data.csv">Tải CSV đã ghi</a>
+              <a id="csv-download-db" class="button secondary" href="/api/csv/download?source=db" download="plant-data-db.csv">Xuất toàn bộ DB</a>
+              <button id="csv-clear" type="button" class="button danger">Xóa nội dung CSV</button>
+            </div>
+
+            <div class="csv-meta-box">
+              <p class="hint" id="csv-meta">Số dòng đã lưu: --</p>
+            </div>
+            <p class="control-message" id="csv-message" role="status">Bật tự động lưu và chọn chu kỳ/khung giờ để máy chủ tự ghi vào file CSV, hoặc bấm Lưu ngay / Tải CSV bất cứ lúc nào.</p>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>

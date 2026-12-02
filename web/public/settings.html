@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Cài đặt &amp; Người dùng · Auto Water Plants</title>
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body data-page="settings">
+    <header class="navbar">
+      <div class="navbar-inner">
+        <a class="brand brand-link" href="/">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+              <path d="M12 22V12"/>
+              <path d="M12 16c1.8 0 3.2-1.2 3.5-3"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="brand-title-row">
+              <h1>Auto Water Plants</h1>
+              <span class="chip chip-subtle">ESP32-S3 · L298N</span>
+            </div>
+            <p class="subtitle">Cài đặt hệ thống, phân quyền &amp; xác thực đăng nhập 2 bước</p>
+          </div>
+        </a>
+
+        <div class="navbar-actions">
+          <label class="plant-picker" for="plant-filter">
+            <span class="plant-picker-label">Chậu cây</span>
+            <select id="plant-filter" aria-label="Chọn chậu cây">
+              <option value="1">Chậu 1</option>
+              <option value="">Tất cả (chỉ xem)</option>
+            </select>
+          </label>
+          <div class="connection" id="connection" role="status" aria-live="polite">
+            <span class="connection-dot" aria-hidden="true"></span>
+            <span id="connection-label">Đang kết nối...</span>
+          </div>
+          <div class="user-menu">
+            <span class="user-chip" id="auth-user" title="Tài khoản đang đăng nhập">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              <span id="auth-username">...</span>
+            </span>
+            <button id="theme-toggle" type="button" class="button secondary theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">Sáng</button>
+            <button id="logout-button" type="button" class="button secondary logout-button">Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="subnav" aria-label="Điều hướng trang con">
+        <div class="subnav-inner">
+          <a class="subnav-link" href="/">Tổng quan &amp; Điều khiển</a>
+          <a class="subnav-link" href="/charts">Biểu đồ &amp; CSV</a>
+          <a class="subnav-link" href="/diagnostics">Linh kiện &amp; Thông số</a>
+          <a class="subnav-link" href="/database">Dữ liệu &amp; Cảnh báo</a>
+          <a class="subnav-link is-active" href="/settings" aria-current="page">Cài đặt</a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="page">
+      <div class="workspace settings-workspace">
+        <div class="workspace-main">
+          <section class="card panel" id="appearance-panel" aria-label="Giao diện sáng tối và hình nền">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">CÀI ĐẶT HIỂN THỊ · GIAO DIỆN WEB</p>
+                <h2>Chế độ Sáng / Tối &amp; Ảnh nền Web</h2>
+              </div>
+              <span class="chip chip-subtle" id="appearance-theme-badge">Chế độ Tối</span>
+            </div>
+
+            <div class="control-block">
+              <div class="security-subhead">
+                <h3>1. Chế độ màu hiển thị</h3>
+              </div>
+              <div class="theme-mode-grid" role="group" aria-label="Chọn chế độ màu">
+                <button type="button" class="theme-choice" id="theme-choice-dark" data-theme-choice="dark">
+                  <span class="theme-choice-swatch is-dark" aria-hidden="true"></span>
+                  <div>
+                    <strong>Chế độ Tối (Dark)</strong>
+                    <small>Dịu mắt, phù hợp giám sát ban đêm</small>
+                  </div>
+                </button>
+                <button type="button" class="theme-choice" id="theme-choice-light" data-theme-choice="light">
+                  <span class="theme-choice-swatch is-light" aria-hidden="true"></span>
+                  <div>
+                    <strong>Chế độ Sáng (Light)</strong>
+                    <small>Tươi sáng, rõ nét ban ngày</small>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <div class="security-subhead">
+                <h3>2. Ảnh nền (Background) cho toàn bộ Web</h3>
+                <span class="chip chip-subtle" id="bg-status-badge">Nền mặc định</span>
+              </div>
+              <p class="hint">Tải ảnh PNG, JPG, WebP hoặc GIF (tối đa 6MB) để làm hình nền toàn trang web. Ảnh được lưu riêng theo tài khoản của bạn.</p>
+
+              <div class="bg-preview-box" id="bg-preview-box">
+                <span class="bg-preview-label" id="bg-preview-label">Chưa cài ảnh nền — đang dùng nền mặc định</span>
+              </div>
+
+              <div class="bg-controls-row">
+                <input id="bg-file-input" class="bg-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+                <button id="bg-upload-btn" type="button" class="button">Tải lên làm nền</button>
+                <button id="bg-remove-btn" type="button" class="button danger" hidden>Xóa ảnh nền</button>
+              </div>
+
+              <label class="bg-opacity-row" for="bg-opacity-range">
+                <span>Độ mờ lớp phủ để chữ dễ đọc: <strong id="bg-opacity-value">62%</strong></span>
+                <input id="bg-opacity-range" type="range" min="15" max="90" step="1" value="62">
+              </label>
+            </div>
+
+            <p class="control-message" id="appearance-message" role="status">Thay đổi giao diện Sáng/Tối và ảnh nền sẽ áp dụng đồng bộ trên tất cả các trang con.</p>
+          </section>
+
+          <section class="card panel users-panel is-locked" id="users-panel" aria-label="Quản lý và cấp quyền người dùng">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">CÀI ĐẶT · QUẢN LÝ &amp; CẤP QUYỀN NGƯỜI DÙNG (USERS.SQLITE)</p>
+                <h2>Thêm, cấp quyền &amp; quản lý tài khoản</h2>
+              </div>
+              <span class="chip chip-subtle users-status-badge is-locked" id="users-count">Đã khóa · Chỉ Admin</span>
+            </div>
+
+            <div class="users-lock-banner" id="users-lock-banner" role="status">
+              <span class="lock-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+              </span>
+              <div>
+                <strong>Chức năng thêm &amp; cấp quyền người dùng đang bị khóa</strong>
+                <p>Chỉ tài khoản có quyền <strong>Quản trị viên (Admin)</strong> mới được phép thêm người dùng, gán email, cấp quyền Admin hoặc xóa tài khoản.</p>
+              </div>
+            </div>
+
+            <form id="add-user-form" class="user-create-form user-create-form-email" novalidate>
+              <label for="new-username">Tên đăng nhập mới
+                <input id="new-username" type="text" autocomplete="off" placeholder="vd: thanhvien1" required disabled>
+              </label>
+              <label for="new-email">Email (1 email duy nhất / người)
+                <input id="new-email" type="email" autocomplete="off" placeholder="vd: ten@gmail.com (tùy chọn)" disabled>
+              </label>
+              <label for="new-password">Mật khẩu
+                <input id="new-password" type="password" autocomplete="new-password" placeholder="Tối thiểu 4 ký tự" required disabled>
+              </label>
+              <label for="new-role">Quyền hạn
+                <select id="new-role" disabled>
+                  <option value="user">Người dùng</option>
+                  <option value="admin">Quản trị viên (Admin)</option>
+                </select>
+              </label>
+              <button id="add-user-submit" type="submit" class="button" disabled>Thêm tài khoản</button>
+            </form>
+
+            <ul class="user-list" id="users-list">
+              <li class="event-empty">Đang kiểm tra quyền truy cập...</li>
+            </ul>
+
+            <p class="control-message" id="users-message" role="status">Chỉ Quản trị viên (Admin) mới có quyền thêm, cấp quyền và quản lý người dùng.</p>
+          </section>
+
+          <section class="card panel" id="security-panel" aria-label="Xác thực đăng nhập 2 bước">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">BẢO MẬT TÀI KHOẢN CỦA BẠN</p>
+                <h2>Email xác thực &amp; App Authenticator (điện thoại)</h2>
+              </div>
+              <span class="token-pill" id="security-status-pill">Chưa bật bước 2</span>
+            </div>
+
+            <div class="control-block">
+              <div class="security-subhead">
+                <h3>1. Email xác thực (1 tài khoản = 1 email duy nhất)</h3>
+                <span class="chip chip-subtle" id="self-email-badge">Chưa gắn email</span>
+              </div>
+              <p class="hint">Mỗi tài khoản chỉ được phép gắn duy nhất 1 địa chỉ email không trùng lặp. Khi có email, hệ thống sẽ gửi mã 6 chữ số về email để xác nhận mỗi lần đăng nhập.</p>
+              <form id="self-email-form" class="token-row security-email-row" novalidate>
+                <label for="self-email-input">Địa chỉ email của bạn
+                  <input id="self-email-input" type="email" autocomplete="email" placeholder="vd: ban@gmail.com">
+                </label>
+                <button id="self-email-save" type="submit" class="button">Lưu Email</button>
+              </form>
+            </div>
+
+            <div class="control-block">
+              <div class="security-subhead">
+                <h3>2. Ứng dụng Authenticator trên điện thoại (Auto Water Plants)</h3>
+                <span class="chip chip-subtle" id="self-totp-badge">Chưa bật</span>
+              </div>
+              <p class="hint">Quét mã QR bằng Google Authenticator, Microsoft Authenticator hoặc Authy trên điện thoại để tạo mã xác thực 6 chữ số mang tên <strong>Auto Water Plants</strong>.</p>
+
+              <div class="totp-actions-row">
+                <button id="totp-setup-btn" type="button" class="button secondary">Tạo mã QR thiết lập Authenticator</button>
+                <button id="totp-disable-btn" type="button" class="button danger" hidden>Tắt App Authenticator</button>
+              </div>
+
+              <div class="totp-setup-box" id="totp-setup-box" hidden>
+                <div class="totp-qr-wrap" id="totp-qr-wrap" aria-label="Mã QR thiết lập ứng dụng Authenticator"></div>
+                <div class="totp-setup-info">
+                  <p class="hint"><strong>Bước 1:</strong> Mở ứng dụng Authenticator trên điện thoại và quét mã QR (hoặc nhập khóa thủ công bên dưới).</p>
+                  <div class="totp-secret-row">
+                    <code id="totp-secret-code">--</code>
+                    <button id="totp-copy-secret" type="button" class="button secondary user-action-btn">Sao chép khóa</button>
+                  </div>
+                  <p class="hint"><strong>Bước 2:</strong> Nhập mã 6 chữ số hiển thị trên điện thoại để kích hoạt:</p>
+                  <form id="totp-confirm-form" class="token-row" novalidate>
+                    <label for="totp-confirm-code">Mã 6 chữ số từ điện thoại
+                      <input id="totp-confirm-code" type="text" inputmode="numeric" maxlength="6" placeholder="000000" class="otp-input-sm">
+                    </label>
+                    <button id="totp-confirm-btn" type="submit" class="button">Kích hoạt</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+
+            <p class="control-message" id="security-message" role="status">Khi bạn gắn Email hoặc bật App Authenticator, lần đăng nhập tiếp theo sẽ yêu cầu xác thực bước 2.</p>
+          </section>
+        </div>
+
+        <aside class="workspace-side">
+          <section class="card panel" aria-label="Thông tin phiên đăng nhập">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">PHIÊN ĐĂNG NHẬP HIỆN TẠI</p>
+                <h2>Thông tin tài khoản</h2>
+              </div>
+              <span class="token-pill is-saved" id="settings-role-badge">--</span>
+            </div>
+            <ul class="component-list component-list-lg">
+              <li><span>Tên đăng nhập</span><strong id="settings-username">--</strong></li>
+              <li><span>Quyền hạn</span><strong id="settings-role">--</strong></li>
+              <li><span>Email đã gắn</span><strong id="settings-email">Chưa gắn</strong></li>
+              <li><span>App Authenticator</span><strong id="settings-totp">Chưa bật</strong></li>
+              <li><span>Gửi Email (SMTP)</span><strong id="settings-smtp">--</strong></li>
+              <li><span>Phiên hết hạn lúc</span><strong id="settings-expires">--</strong></li>
+              <li id="settings-admin-meta-sessions"><span>Số phiên đang hoạt động</span><strong id="settings-active-sessions">Chỉ Admin</strong></li>
+              <li id="settings-admin-meta-db"><span>File DB người dùng</span><strong id="settings-db-path">Chỉ Admin</strong></li>
+            </ul>
+            <button id="settings-logout-button" type="button" class="button danger full-width">Đăng xuất khỏi phiên hiện tại</button>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>

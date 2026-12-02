@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Cơ sở dữ liệu &amp; Cảnh báo · Auto Water Plants</title>
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body data-page="database">
+    <header class="navbar">
+      <div class="navbar-inner">
+        <a class="brand brand-link" href="/">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+              <path d="M12 22V12"/>
+              <path d="M12 16c1.8 0 3.2-1.2 3.5-3"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="brand-title-row">
+              <h1>Auto Water Plants</h1>
+              <span class="chip chip-subtle">ESP32-S3 · L298N</span>
+            </div>
+            <p class="subtitle">Kiểm tra cơ sở dữ liệu độ ẩm theo ngày (lưu 30 ngày) &amp; cảnh báo đất khô / úng</p>
+          </div>
+        </a>
+
+        <div class="navbar-actions">
+          <label class="plant-picker" for="plant-filter">
+            <span class="plant-picker-label">Chậu cây</span>
+            <select id="plant-filter" aria-label="Chọn chậu cây">
+              <option value="1">Chậu 1</option>
+              <option value="">Tất cả (chỉ xem)</option>
+            </select>
+          </label>
+          <div class="connection" id="connection" role="status" aria-live="polite">
+            <span class="connection-dot" aria-hidden="true"></span>
+            <span id="connection-label">Đang kết nối...</span>
+          </div>
+          <div class="user-menu">
+            <span class="user-chip" id="auth-user" title="Tài khoản đang đăng nhập">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              <span id="auth-username">...</span>
+            </span>
+            <button id="theme-toggle" type="button" class="button secondary theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">Sáng</button>
+            <button id="logout-button" type="button" class="button secondary logout-button">Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="subnav" aria-label="Điều hướng trang con">
+        <div class="subnav-inner">
+          <a class="subnav-link" href="/">Tổng quan &amp; Điều khiển</a>
+          <a class="subnav-link" href="/charts">Biểu đồ &amp; CSV</a>
+          <a class="subnav-link" href="/diagnostics">Linh kiện &amp; Thông số</a>
+          <a class="subnav-link is-active" href="/database" aria-current="page">Dữ liệu &amp; Cảnh báo</a>
+          <a class="subnav-link" href="/settings">Cài đặt</a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="page">
+      <section class="summary summary-4" aria-label="Tổng quan cơ sở dữ liệu 30 ngày">
+        <article class="card kpi-card kpi-soil">
+          <div class="card-heading">
+            <span>Bản ghi độ ẩm (30 ngày)</span>
+          </div>
+          <p class="reading"><span id="db-total-rows">--</span></p>
+          <p class="kpi-status" id="db-retention-note">Tự động xóa dữ liệu vượt quá 30 ngày</p>
+          <p class="hint" id="db-days-summary">-- ngày đang lưu</p>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="card-heading">
+            <span>Cảnh báo đất khô</span>
+          </div>
+          <p class="state state-amber" id="alert-dry-count">--</p>
+          <p class="kpi-meta">Độ ẩm thấp hơn ngưỡng bật bơm</p>
+          <p class="hint">Lưu riêng tại soil-alerts.sqlite</p>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="card-heading">
+            <span>Cảnh báo tưới quá ngưỡng / úng</span>
+          </div>
+          <p class="state state-danger" id="alert-overwater-count">--</p>
+          <p class="kpi-meta">Độ ẩm vượt ngưỡng tắt gây ngập úng</p>
+          <p class="hint">Lưu riêng tại soil-alerts.sqlite</p>
+        </article>
+
+        <article class="card kpi-card">
+          <div class="card-heading">
+            <span>Chính sách lưu trữ</span>
+          </div>
+          <p class="state is-on" id="db-retention-days">30 ngày</p>
+          <p class="hint" id="last-updated">Chưa cập nhật</p>
+          <button id="db-prune-btn" type="button" class="button secondary full-width">Dọn dữ liệu &gt; 30 ngày</button>
+        </article>
+      </section>
+
+      <p class="control-message db-status-banner" id="db-prune-message" role="status" hidden></p>
+
+      <div class="db-sections">
+        <section class="card panel" aria-label="Cơ sở dữ liệu cảnh báo đất khô và gây úng">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CƠ SỞ DỮ LIỆU CẢNH BÁO · SOIL-ALERTS.SQLITE (30 NGÀY)</p>
+              <h2>Cảnh báo đất khô &amp; tưới vượt ngưỡng gây úng</h2>
+            </div>
+            <div class="db-filter-bar">
+              <label class="db-filter-label" for="alert-type-filter">
+                <span>Loại cảnh báo</span>
+                <select id="alert-type-filter">
+                  <option value="">Tất cả cảnh báo</option>
+                  <option value="dry_soil">Đất khô (&lt; ngưỡng bật)</option>
+                  <option value="overwatered">Vượt ngưỡng gây úng (&gt; ngưỡng tắt)</option>
+                </select>
+              </label>
+              <label class="db-filter-label" for="alert-date-filter">
+                <span>Lọc theo ngày</span>
+                <select id="alert-date-filter">
+                  <option value="">Tất cả (30 ngày)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <ul class="alert-db-list" id="soil-alerts-list">
+            <li class="event-empty">Đang tải dữ liệu cảnh báo từ soil-alerts.sqlite...</li>
+          </ul>
+        </section>
+
+        <section class="card panel" aria-label="Tổng hợp dữ liệu độ ẩm theo ngày">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CƠ SỞ DỮ LIỆU ĐỘ ẨM · PLANT-DATA.SQLITE (LƯU THEO NGÀY)</p>
+              <h2>Tổng hợp độ ẩm đất từng ngày (tối đa 30 ngày)</h2>
+            </div>
+            <span class="chip chip-subtle" id="db-daily-badge">0 ngày</span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Số mẫu</th>
+                  <th>Thấp nhất</th>
+                  <th>Trung bình</th>
+                  <th>Cao nhất</th>
+                  <th>Bơm bật (mẫu)</th>
+                  <th>Bản tin cuối</th>
+                </tr>
+              </thead>
+              <tbody id="db-daily-summary-body">
+                <tr><td colspan="7" class="table-empty">Đang tải dữ liệu theo ngày...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card panel" aria-label="Chi tiết bản ghi độ ẩm đất trong cơ sở dữ liệu">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">KIỂM TRA CHI TIẾT BẢN GHI TRONG DATABASE</p>
+              <h2>Dữ liệu độ ẩm đất đã lưu</h2>
+            </div>
+            <div class="db-filter-bar">
+              <label class="db-filter-label" for="db-date-select">
+                <span>Xem theo ngày</span>
+                <select id="db-date-select">
+                  <option value="">Tất cả (30 ngày)</option>
+                </select>
+              </label>
+              <label class="db-filter-label" for="db-limit-select">
+                <span>Số dòng</span>
+                <select id="db-limit-select">
+                  <option value="50">50 dòng</option>
+                  <option value="100" selected>100 dòng</option>
+                  <option value="200">200 dòng</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Thời gian</th>
+                  <th>Chậu</th>
+                  <th>Độ ẩm (%)</th>
+                  <th>ADC Raw</th>
+                  <th>Trạng thái đất</th>
+                  <th>Ngưỡng (Bật/Tắt)</th>
+                  <th>Bơm</th>
+                  <th>Chế độ</th>
+                </tr>
+              </thead>
+              <tbody id="db-telemetry-body">
+                <tr><td colspan="9" class="table-empty">Đang tải dữ liệu độ ẩm từ database...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

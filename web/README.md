@@ -16,19 +16,26 @@ cp .env.example .env
 npm start
 ```
 
-Mo `http://localhost:3000`. Sua `MQTT_URL`, `MQTT_USERNAME` va `MQTT_PASSWORD`
-trong `.env` neu broker khac; mac dinh URL la `mqtt://172.172.12.24:1883`.
-`MQTT_URL` phai tro toi cung broker voi `MQTT_HOST` trong firmware.
-Dat `CONTROL_TOKEN` thanh mot chuoi bi mat dai, ngau nhien (vi du tao bang
-`openssl rand -hex 32`); nhap cung token nay vao dashboard de mo khoa cac nut
-dieu khien. Neu chua dat token, backend chi cho xem du lieu va tu choi lenh dieu
-khien.
+Mo `http://localhost:3000`. Khi chua dang nhap, web se tu dong chuyen den trang
+`/login`. Dang nhap voi tai khoan mac dinh `WEB_USERNAME=fucon`,
+`WEB_PASSWORD=furina` (co the doi trong `.env`) de xem du lieu va dieu khien
+thiet bi; toan bo trang dashboard va cac API du lieu/dieu khien deu yeu cau
+phien dang nhap hop le (cookie `HttpOnly`). Sua `MQTT_URL`, `MQTT_USERNAME` va
+`MQTT_PASSWORD` trong `.env` neu broker khac; mac dinh URL la
+`mqtt://172.172.12.24:1883`. `MQTT_URL` phai tro toi cung broker voi
+`MQTT_HOST` trong firmware.
 
-Database duoc tao tu dong tai `web/data/plant-data.sqlite`. Thu muc `data` va
-file `.env` khong duoc dua len git. Dashboard va MQTT khong co ma hoa TLS mac
-dinh: chi chay tren mang tin cay/VPN, khong mo cong server ra Internet. Cau hinh
-ACL tren broker de ESP32 chi publish telemetry/status va subscribe lenh; web
-chi subscribe telemetry/status va publish lenh.
+Database telemetry duoc tao tu dong tai `web/data/plant-data.sqlite` va database
+tai khoan nguoi dung duoc tao tu dong tai `web/data/users.sqlite` (cau hinh bang
+`USERS_DATABASE_PATH`). Mat khau nguoi dung duoc bam bang `scrypt` kem salt ngau
+nhien va phien dang nhap duoc luu trong `users.sqlite` de nhieu nguoi co the dang
+nhap dong thoi. Khi khoi chay lan dau, he thong tu dong tao tai khoan quan tri
+mac dinh `fucon` / `furina`; quan tri vien co the them/doi mat khau/xoa nguoi
+dung ngay tren giao dien dashboard. Thu muc `data` va file `.env` khong duoc dua
+len git. Dashboard va MQTT khong co ma hoa TLS mac dinh: chi chay tren mang tin
+cay/VPN, khong mo cong server ra Internet. Cau hinh ACL tren broker de ESP32 chi
+publish telemetry/status va subscribe lenh; web chi subscribe telemetry/status va
+publish lenh.
 
 ## Dua web len Internet bang domain rieng
 
@@ -113,16 +120,24 @@ nhan da thuc thi; doi telemetry tiep theo de kiem tra trang thai bom/nguong thuc
 
 API:
 
-- `GET /api/telemetry/latest` — ban tin moi nhat; tuy chon `?plantId=1`.
-- `GET /api/telemetry/history?limit=100` — lich su; `limit` tu 1 den 500 va
+- `GET /login` — giao dien dang nhap web.
+- `POST /api/auth/login` — dang nhap bang JSON `{ "username", "password" }`,
+  cap cookie phien `HttpOnly` khi hop le.
+- `POST /api/auth/logout` — huy phien va dang xuat.
+- `GET /api/auth/me` — kiem tra trang thai dang nhap hien tai.
+- `GET /api/users` — xem danh sach tai khoan trong `users.sqlite` (chi `admin`).
+- `POST /api/users` — them tai khoan moi `{ "username", "password", "role" }` (chi `admin`).
+- `PATCH /api/users/:id/password` — doi mat khau tai khoan (chi `admin`).
+- `DELETE /api/users/:id` — xoa tai khoan va huy phien dang nhap cua tai khoan do (chi `admin`).
+- `GET /api/telemetry/latest` — ban tin moi nhat (yeu cau dang nhap); tuy chon `?plantId=1`.
+- `GET /api/telemetry/history?limit=100` — lich su (yeu cau dang nhap); `limit` tu 1 den 500 va
   co the loc bang `plantId`.
 - `GET /api/control/history?limit=20` — lich su lenh dieu khien bom tu Web (tu
-  dong tu DB va thu cong) gui toi ESP32.
+  dong tu DB va thu cong) gui toi ESP32 (yeu cau dang nhap).
 - `GET /api/status?plantId=1` — ket noi broker, trang thai online/offline cua
-  ESP32 va quyet dinh kiem tra DB gan nhat.
-- `POST /api/commands` — gui lenh. Can header
-  `Authorization: Bearer <CONTROL_TOKEN>` va JSON gom `plantId`, `command`,
-  `value`; dashboard tu tao request nay.
+  ESP32 va quyet dinh kiem tra DB gan nhat (yeu cau dang nhap).
+- `POST /api/commands` — gui lenh (yeu cau phien dang nhap hop le) voi JSON gom
+  `plantId`, `command`, `value`; dashboard tu tao request nay.
 - `GET /api/csv/status` — trang thai ghi file CSV (`enabled`, `intervalSeconds`,
   `plantId`, `startTime`, `endTime`, `rowCount`, `fileSizeBytes`, `lastSavedAt`,
   `filePath`).
@@ -135,9 +150,9 @@ API:
 
 Chay kiem tra MQTT parser/lenh bang `npm test`.
 
-Tren dashboard, chon `Chậu 1`, nhap token da dat trong `web/.env`, bam **Lưu
-trong phiên**. Chuyen sang **Thủ công** va bam **Đổi chế độ** truoc khi dung
-nut bat/tat bom. De tu dong tuoi lai, chon **Tự động**. Cac truong nguong co the
+Tren dashboard, sau khi dang nhap dung tai khoan (`fucon` / `furina`), chon
+`Chậu 1`. Chuyen sang **Thủ công** va bam **Áp dụng** truoc khi dung nut
+bat/tat bom. De tu dong tuoi lai, chon **Tự động**. Cac truong nguong co the
 cap nhat truc tiep; firmware ap dung den khi khoi dong lai. Trang thai bom duoc
 xac nhan trong telemetry tiep theo, khong chi dua vao thong bao "da gui lenh".
 

@@ -55,9 +55,9 @@
 #define TELEMETRY_PERIOD_MS 2000UL
 
 // --- WiFi / MQTT (sua truoc khi nap) ---
-#define WIFI_SSID "VIETTEL_NHA TRO"
-#define WIFI_PASS "hung1996"
-#define MQTT_HOST "192.168.1.117"
+#define WIFI_SSID "ICTU"
+#define WIFI_PASS ""
+#define MQTT_HOST "172.172.12.100"
 #define MQTT_PORT 1883
 #define MQTT_USER "plantuser"
 #define MQTT_PASS "123456"

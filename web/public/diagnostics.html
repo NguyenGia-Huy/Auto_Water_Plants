@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Linh kiện &amp; Thông số · Auto Water Plants</title>
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body data-page="diagnostics">
+    <header class="navbar">
+      <div class="navbar-inner">
+        <a class="brand brand-link" href="/">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+              <path d="M12 22V12"/>
+              <path d="M12 16c1.8 0 3.2-1.2 3.5-3"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="brand-title-row">
+              <h1>Auto Water Plants</h1>
+              <span class="chip chip-subtle">ESP32-S3 · L298N</span>
+            </div>
+            <p class="subtitle">Tình trạng phần cứng, cảm biến &amp; thông số kỹ thuật hệ thống</p>
+          </div>
+        </a>
+
+        <div class="navbar-actions">
+          <label class="plant-picker" for="plant-filter">
+            <span class="plant-picker-label">Chậu cây</span>
+            <select id="plant-filter" aria-label="Chọn chậu cây">
+              <option value="1">Chậu 1</option>
+              <option value="">Tất cả (chỉ xem)</option>
+            </select>
+          </label>
+          <div class="connection" id="connection" role="status" aria-live="polite">
+            <span class="connection-dot" aria-hidden="true"></span>
+            <span id="connection-label">Đang kết nối...</span>
+          </div>
+          <div class="user-menu">
+            <span class="user-chip" id="auth-user" title="Tài khoản đang đăng nhập">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              <span id="auth-username">...</span>
+            </span>
+            <button id="theme-toggle" type="button" class="button secondary theme-toggle-btn" title="Chuyển chế độ Sáng / Tối">Sáng</button>
+            <button id="logout-button" type="button" class="button secondary logout-button">Đăng xuất</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="subnav" aria-label="Điều hướng trang con">
+        <div class="subnav-inner">
+          <a class="subnav-link" href="/">Tổng quan &amp; Điều khiển</a>
+          <a class="subnav-link" href="/charts">Biểu đồ &amp; CSV</a>
+          <a class="subnav-link is-active" href="/diagnostics" aria-current="page">Linh kiện &amp; Thông số</a>
+          <a class="subnav-link" href="/database">Dữ liệu &amp; Cảnh báo</a>
+          <a class="subnav-link" href="/settings">Cài đặt</a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="page">
+      <div class="diag-grid">
+        <section class="card panel" aria-label="Sức khỏe linh kiện">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CHẨN ĐOÁN PHẦN CỨNG</p>
+              <h2>Tình trạng linh kiện ESP32-S3</h2>
+            </div>
+            <span class="card-icon icon-health" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+              </svg>
+            </span>
+          </div>
+          <ul class="component-list component-list-lg">
+            <li><span>Cảm biến độ ẩm đất (Soil ADC · GPIO 1)</span><strong id="soil-health">--</strong></li>
+            <li><span>Driver máy bơm L298N (GPIO 7/8/9)</span><strong id="pump-driver-state">--</strong></li>
+            <li><span>Màn hình OLED I2C (GPIO 4/5)</span><strong id="oled-state">--</strong></li>
+            <li><span>Cảm biến nhiệt độ/độ ẩm DHT22 (GPIO 2)</span><strong id="dht-state">Chưa tích hợp</strong></li>
+            <li><span>Cảm biến mực nước (GPIO 6)</span><strong id="water-state">Chưa tích hợp</strong></li>
+          </ul>
+          <p class="decision-box diag-alert-box" id="alerts">Cảnh báo hệ thống: --</p>
+        </section>
+
+        <section class="card panel" aria-label="Thông số kỹ thuật chi tiết">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">THÔNG SỐ TELEMETRY &amp; MQTT</p>
+              <h2>Chi tiết vận hành hiện tại</h2>
+            </div>
+            <span class="card-icon icon-device" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="16" height="16" rx="2"/>
+                <rect x="9" y="9" width="6" height="6"/>
+                <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>
+              </svg>
+            </span>
+          </div>
+          <ul class="component-list component-list-lg">
+            <li><span>Trạng thái thiết bị ESP32</span><strong id="device-state">--</strong></li>
+            <li><span>Độ ẩm đất (%)</span><strong id="diag-soil-pct">--</strong></li>
+            <li><span>Giá trị ADC thô (soil_raw)</span><strong id="diag-soil-raw">--</strong></li>
+            <li><span>Trạng thái đất (DB)</span><strong id="diag-soil-status">--</strong></li>
+            <li><span>Chế độ / Máy bơm</span><strong id="diag-mode-pump">--</strong></li>
+            <li><span>Ngưỡng bật / tắt (%)</span><strong id="diag-thresholds">--</strong></li>
+            <li><span>Nhiệt độ / Độ ẩm không khí</span><strong id="diag-env">--</strong></li>
+            <li><span>Topic MQTT</span><strong id="diag-mqtt-topic">--</strong></li>
+          </ul>
+          <p class="decision-box diag-alert-box" id="auto-decision">Web kiểm tra DB: chưa có quyết định</p>
+          <p class="hint" id="last-updated">Chưa cập nhật</p>
+        </section>
+      </div>
+
+      <section class="card panel diag-history-panel" aria-label="Nhật ký lệnh điều khiển đầy đủ">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">NHẬT KÝ VẬN HÀNH CHI TIẾT</p>
+            <h2>Lịch sử lệnh bơm từ Web → ESP32</h2>
+          </div>
+          <span class="chip chip-subtle">30 lệnh gần nhất</span>
+        </div>
+        <ul class="event-list" id="control-history">
+          <li class="event-empty">Chưa có lệnh điều khiển nào được gửi từ Web.</li>
+        </ul>
+      </section>
+
+      <footer class="pipeline-footer" aria-label="Kiến trúc luồng dữ liệu">
+        <span class="pipe-node">Moisture Sensor v1.2</span>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <span class="pipe-node">ESP32-S3</span>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <span class="pipe-node">MQTT Broker</span>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <span class="pipe-node">SQLite + CSV</span>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <span class="pipe-node">Web Dashboard</span>
+      </footer>
+    </main>
+  </body>
+</html>
